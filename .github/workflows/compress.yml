@@ -1,0 +1,49 @@
+name: Compress Media
+
+on:
+  push:
+    paths:
+      - "media/**"   # only run when files in media/ change
+  workflow_dispatch: # allow manual trigger
+
+jobs:
+  compress:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v3
+        with:
+          fetch-depth: 0   # so we can push back
+
+      - name: Install FFmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+
+      - name: Compress videos
+        run: |
+          for f in media/*.mp4; do
+            [ -e "$f" ] || continue
+            ffmpeg -i "$f" -vcodec libx264 -crf 28 -preset fast -acodec aac -b:a 128k "tmp.mp4"
+            mv tmp.mp4 "$f"
+          done
+
+      - name: Compress audio
+        run: |
+          for f in media/*.wav; do
+            [ -e "$f" ] || continue
+            ffmpeg -i "$f" -codec:a libmp3lame -b:a 128k "tmp.mp3"
+            mv tmp.mp3 "${f%.*}.mp3"
+            rm "$f"
+          done
+
+      - name: Commit changes
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@github.com"
+          git add media/
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+          else
+            git commit -m "Auto-compressed media files"
+            git push
+          fi
